@@ -19,6 +19,9 @@ offers to help build the brief.
   service. Pictures you upload stay on the server only while the video is rendered, then
   they are deleted.
 - **Hosting.** Streamlit Community Cloud.
+- **Typography.** The app loads the Alata, Instrument Sans and Source Code Pro fonts from
+  Google Fonts to display the interface. Your browser connects to Google when those fonts
+  are loaded.
 - **Accounts (optional).** If account sign-in is enabled, Supabase Auth handles email and
   password sign-up/login, and Supabase Postgres stores generated history and reviews. The
   database uses row-level security to restrict each account to its own records. Passwords are sent only to

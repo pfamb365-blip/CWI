@@ -29,6 +29,7 @@ from page_context import PageFetchError, PageContext, fetch_page_context
 from prompt import (COPY_TYPES, LOCALIZATION_CHOICES, TONES, Brief, build_prompt,
                     campaign_pack_text, get_copy_type, length_hint, parse_campaign_pack,
                     parse_versions, spoken_text)
+from ui import inject_stitch_styles
 
 BASE_DIR = Path(__file__).parent
 MAX_TONES = 4
@@ -138,7 +139,8 @@ def get_setting(name: str, default: str = "") -> str:
 # ---------- app ----------
 load_dotenv()
 FEEDBACK_FILE = Path(get_setting("FEEDBACK_FILE", str(BASE_DIR / "feedback" / "feedback.csv")))
-st.set_page_config(page_title="Content Writer AI", page_icon=":material/edit_note:", layout="centered")
+st.set_page_config(page_title="Content Writer AI", page_icon=":material/edit_note:", layout="wide")
+inject_stitch_styles()
 
 
 def password_gate() -> None:
@@ -237,31 +239,34 @@ def render_auth(config: SupabaseConfig | None) -> None:
         return
 
     if config:
-        with st.container(border=True):
-            st.subheader("Your account")
-            signup_tab, login_tab = st.tabs(["Sign Up", "Log In"])
-            with signup_tab:
-                with st.form("signup_form"):
-                    st.text_input("Email", key="signup_email")
-                    st.text_input(
-                        "Password", type="password", key="signup_password",
-                        help="Supabase Auth securely hashes and verifies your password.",
-                    )
-                    st.form_submit_button(
-                        "Create free account", key="signup_submit",
-                        on_click=submit_signup, args=(config,),
-                    )
-                if st.session_state.get("signup_error"):
-                    st.error(st.session_state["signup_error"])
-            with login_tab:
-                with st.form("login_form"):
-                    st.text_input("Email", key="login_email")
-                    st.text_input("Password", type="password", key="login_password")
-                    st.form_submit_button(
-                        "Log In", key="login_submit", on_click=submit_login, args=(config,),
-                    )
-                if st.session_state.get("login_error"):
-                    st.error(st.session_state["login_error"])
+        with st.container(horizontal_alignment="center"):
+            _, auth_column, _ = st.columns([1, 1.1, 1])
+            with auth_column.container(border=True, key="auth-card"):
+                st.subheader("Your account")
+                st.caption("Sign in to restore your saved history and reviews, or create a free account.")
+                signup_tab, login_tab = st.tabs(["Sign Up", "Log In"])
+                with signup_tab:
+                    with st.form("signup_form"):
+                        st.text_input("Email", key="signup_email")
+                        st.text_input(
+                            "Password", type="password", key="signup_password",
+                            help="Supabase Auth securely hashes and verifies your password.",
+                        )
+                        st.form_submit_button(
+                            "Create free account", key="signup_submit",
+                            on_click=submit_signup, args=(config,),
+                        )
+                    if st.session_state.get("signup_error"):
+                        st.error(st.session_state["signup_error"])
+                with login_tab:
+                    with st.form("login_form"):
+                        st.text_input("Email", key="login_email")
+                        st.text_input("Password", type="password", key="login_password")
+                        st.form_submit_button(
+                            "Log In", key="login_submit", on_click=submit_login, args=(config,),
+                        )
+                    if st.session_state.get("login_error"):
+                        st.error(st.session_state["login_error"])
     elif SUPABASE_CONFIG_ERROR:
         st.error(f"Account sign-in is unavailable: {SUPABASE_CONFIG_ERROR}")
     else:
@@ -467,112 +472,114 @@ captions = {
     "Product description": "Website, Daraz, Amazon or shop",
     "Full Campaign Pack": "Video script, social caption and ad copy in one request",
 }
-with st.container(border=True):
-    st.subheader("Step 1: Choose a format", icon=":material/tune:")
-    st.caption("Select what you want to create, or load an example to get started.")
-    chosen = st.radio("Choose a format", labels, key="copy_type_label",
-                      captions=[captions.get(label, "") for label in labels],
-                      label_visibility="collapsed")
-    ct = get_copy_type(type_by_label[chosen])
-    st.button(f"Load a {ct.noun} example", key="load_example",
-              on_click=load_example, args=(chosen,), icon=":material/bolt:")
+workspace_left, workspace_right = st.columns([5, 7], gap="large")
+with workspace_left:
+    with st.container(border=True, key="format-card"):
+        st.subheader("Step 1: Choose a format", icon=":material/tune:")
+        st.caption("Select what you want to create, or load an example to get started.")
+        chosen = st.radio("Choose a format", labels, key="copy_type_label",
+                          captions=[captions.get(label, "") for label in labels],
+                          label_visibility="collapsed")
+        ct = get_copy_type(type_by_label[chosen])
+        st.button(f"Load a {ct.noun} example", key="load_example",
+                  on_click=load_example, args=(chosen,), icon=":material/bolt:")
 
-st.session_state.setdefault("tones", [TONES[0]])
-st.session_state.setdefault(f"{ct.key}_length", ct.default_length)
-for _key, _toggle in ct.toggles.items():
-    st.session_state.setdefault(f"{ct.key}_{_key}", _toggle.default)
+    st.session_state.setdefault("tones", [TONES[0]])
+    st.session_state.setdefault(f"{ct.key}_length", ct.default_length)
+    for _key, _toggle in ct.toggles.items():
+        st.session_state.setdefault(f"{ct.key}_{_key}", _toggle.default)
 
-# ---------- Optional page link ----------
-with st.container(border=True):
-    st.text_input(
-        "Product / Landing Page URL",
-        key="product_url",
-        placeholder="https://example.com/product",
-        help="Paste a public product page to use its visible details in your brief.",
-    )
-    if st.button("Auto-Fill from URL", key="autofill_url", icon=":material/auto_awesome:"):
-        entered_url = st.session_state.get("product_url", "").strip()
-        with st.spinner("Reading the public product page..."):
-            try:
-                page = fetch_page_context(entered_url)
-            except PageFetchError as error:
-                st.session_state["page_fetch_status"] = (entered_url, "error", str(error))
+    # ---------- Optional page link ----------
+    with st.container(border=True, key="url-card"):
+        st.text_input(
+            "Product / Landing Page URL",
+            key="product_url",
+            placeholder="https://example.com/product",
+            help="Paste a public product page to use its visible details in your brief.",
+        )
+        if st.button("Auto-Fill from URL", key="autofill_url", icon=":material/auto_awesome:"):
+            entered_url = st.session_state.get("product_url", "").strip()
+            with st.spinner("Reading the public product page..."):
+                try:
+                    page = fetch_page_context(entered_url)
+                except PageFetchError as error:
+                    st.session_state["page_fetch_status"] = (entered_url, "error", str(error))
+                else:
+                    st.session_state["page_context"] = page.text
+                    st.session_state["page_context_url"] = entered_url
+                    suggested_product, suggested_qualities, suggested_offer = _page_suggestions(page)
+                    if not st.session_state.get("product"):
+                        st.session_state["product"] = suggested_product
+                    if not st.session_state.get("qualities") and suggested_qualities:
+                        st.session_state["qualities"] = suggested_qualities
+                    if not st.session_state.get("offer") and suggested_offer:
+                        st.session_state["offer"] = suggested_offer
+                    st.session_state["page_fetch_status"] = (
+                        entered_url, "success",
+                        "Page details added. Review the suggested fields, then create your copy.",
+                    )
+            st.rerun()
+        fetch_status = st.session_state.get("page_fetch_status")
+        current_url = st.session_state.get("product_url", "").strip()
+        if fetch_status and fetch_status[0] == current_url:
+            if fetch_status[1] == "success":
+                st.success(fetch_status[2])
             else:
-                st.session_state["page_context"] = page.text
-                st.session_state["page_context_url"] = entered_url
-                suggested_product, suggested_qualities, suggested_offer = _page_suggestions(page)
-                if not st.session_state.get("product"):
-                    st.session_state["product"] = suggested_product
-                if not st.session_state.get("qualities") and suggested_qualities:
-                    st.session_state["qualities"] = suggested_qualities
-                if not st.session_state.get("offer") and suggested_offer:
-                    st.session_state["offer"] = suggested_offer
-                st.session_state["page_fetch_status"] = (
-                    entered_url, "success",
-                    "Page details added. Review the suggested fields, then create your copy.",
-                )
-        st.rerun()
-    fetch_status = st.session_state.get("page_fetch_status")
-    current_url = st.session_state.get("product_url", "").strip()
-    if fetch_status and fetch_status[0] == current_url:
-        if fetch_status[1] == "success":
-            st.success(fetch_status[2])
-        else:
-            st.error(fetch_status[2])
-    st.caption("If key brief fields are blank, submitting with a URL fetches the page text automatically.")
+                st.error(fetch_status[2])
+        st.caption("If key brief fields are blank, submitting with a URL fetches the page text automatically.")
 
-# ---------- The form ----------
-with st.form("brief"):
-    st.subheader("Step 2: Tell us about your product", icon=":material/edit_note:")
-    st.caption("Enter these details, or paste a public page link above and leave page-covered fields blank.")
-    product = st.text_input("What are you promoting?", key="product", placeholder=PH["product"])
-    audience = st.text_input("Who is it for?", key="audience", placeholder=PH["audience"])
-    qualities = st.text_area("Main benefits (one per line, 2-4 works best; all are used)",
-                             key="qualities", placeholder=PH["qualities"])
-    natural_mode = st.checkbox(
-        "Zero-Cliché / Natural Mode",
-        key="natural_mode",
-        help="Avoid common AI buzzwords and keep the writing natural and conversational.",
-    )
-    target_market = st.selectbox(
-        "Target Market / Localization",
-        LOCALIZATION_CHOICES,
-        key="target_market",
-        help="Adjust local phrasing without changing product facts or converting prices.",
-    )
+    # ---------- The form ----------
+    with st.form("brief"):
+        st.subheader("Step 2: Tell us about your product", icon=":material/edit_note:")
+        st.caption("Enter these details, or paste a public page link above and leave page-covered fields blank.")
+        product = st.text_input("What are you promoting?", key="product", placeholder=PH["product"])
+        audience = st.text_input("Who is it for?", key="audience", placeholder=PH["audience"])
+        qualities = st.text_area("Main benefits (one per line, 2-4 works best; all are used)",
+                                 key="qualities", placeholder=PH["qualities"])
+        natural_mode = st.checkbox(
+            "Zero-Cliché / Natural Mode",
+            key="natural_mode",
+            help="Avoid common AI buzzwords and keep the writing natural and conversational.",
+        )
+        target_market = st.selectbox(
+            "Target Market / Localization",
+            LOCALIZATION_CHOICES,
+            key="target_market",
+            help="Adjust local phrasing without changing product facts or converting prices.",
+        )
 
-    with st.expander("More details (optional)", icon=":material/tune:"):
-        offer = st.text_input("Offer or discount", key="offer", placeholder=PH["offer"])
-        pain_points = st.text_area("Problems it solves (one per line)", key="pain_points",
-                                   placeholder=PH["pain_points"])
-        cta = (st.text_input("Exact call to action", key="cta", placeholder=PH["cta"])
-               if ct.supports_cta else "")
-        lengths = list(ct.lengths)
-        length_col, platform_col = st.columns(2)
-        length = length_col.selectbox(ct.length_label, lengths, key=f"{ct.key}_length",
-                                      format_func=lambda k: length_hint(ct, k))
-        platform = platform_col.selectbox("Platform", ct.platforms, key=f"{ct.key}_platform")
-        tones = st.multiselect("Tone (one or more)", TONES, max_selections=MAX_TONES, key="tones",
-                               help=f"Pick up to {MAX_TONES}. Each tone is its own version.")
-        fmt_choice, shots = "", ""
-        if ct.formats:
-            fmt_choice = st.selectbox("Format", list(ct.formats), key=f"{ct.key}_format",
-                                      help="Shot-by-shot gives timestamps with a visual, "
-                                           "voiceover and on-screen text per segment.")
-            shots = st.text_area("Shots you can film (used for shot-by-shot)",
-                                 key=f"{ct.key}_shots", placeholder=PH["shots"])
-        toggle_values = {}
-        if ct.toggles:
-            for col, (tkey, toggle) in zip(st.columns(len(ct.toggles)), ct.toggles.items()):
-                toggle_values[tkey] = col.checkbox(toggle.label, key=f"{ct.key}_{tkey}")
-        keywords = (st.text_input(ct.keywords_label, key=f"{ct.key}_keywords",
-                                  placeholder=PH["keywords"]) if ct.keywords_label else "")
-        avoid = st.text_input("Words or claims to avoid", key="avoid", placeholder=PH["avoid"])
-        extra = st.text_area("Extra details or specs (used only if there is space)", key="extra",
-                             placeholder=PH["extra"])
+        with st.expander("More details (optional)", icon=":material/tune:"):
+            offer = st.text_input("Offer or discount", key="offer", placeholder=PH["offer"])
+            pain_points = st.text_area("Problems it solves (one per line)", key="pain_points",
+                                       placeholder=PH["pain_points"])
+            cta = (st.text_input("Exact call to action", key="cta", placeholder=PH["cta"])
+                   if ct.supports_cta else "")
+            lengths = list(ct.lengths)
+            length_col, platform_col = st.columns(2)
+            length = length_col.selectbox(ct.length_label, lengths, key=f"{ct.key}_length",
+                                          format_func=lambda k: length_hint(ct, k))
+            platform = platform_col.selectbox("Platform", ct.platforms, key=f"{ct.key}_platform")
+            tones = st.multiselect("Tone (one or more)", TONES, max_selections=MAX_TONES, key="tones",
+                                   help=f"Pick up to {MAX_TONES}. Each tone is its own version.")
+            fmt_choice, shots = "", ""
+            if ct.formats:
+                fmt_choice = st.selectbox("Format", list(ct.formats), key=f"{ct.key}_format",
+                                          help="Shot-by-shot gives timestamps with a visual, "
+                                               "voiceover and on-screen text per segment.")
+                shots = st.text_area("Shots you can film (used for shot-by-shot)",
+                                     key=f"{ct.key}_shots", placeholder=PH["shots"])
+            toggle_values = {}
+            if ct.toggles:
+                for col, (tkey, toggle) in zip(st.columns(len(ct.toggles)), ct.toggles.items()):
+                    toggle_values[tkey] = col.checkbox(toggle.label, key=f"{ct.key}_{tkey}")
+            keywords = (st.text_input(ct.keywords_label, key=f"{ct.key}_keywords",
+                                      placeholder=PH["keywords"]) if ct.keywords_label else "")
+            avoid = st.text_input("Words or claims to avoid", key="avoid", placeholder=PH["avoid"])
+            extra = st.text_area("Extra details or specs (used only if there is space)", key="extra",
+                                 placeholder=PH["extra"])
 
-    submitted = st.form_submit_button(f"Create {ct.noun}", type="primary",
-                                      use_container_width=True, key="submit")
+        submitted = st.form_submit_button(f"Create {ct.noun}", type="primary",
+                                          use_container_width=True, key="submit")
 
 # Defaults for optional fields when the expander was never opened this run.
 offer = st.session_state.get("offer", "")
@@ -589,270 +596,274 @@ avoid = st.session_state.get("avoid", "")
 extra = st.session_state.get("extra", "")
 toggle_values = {k: st.session_state.get(f"{ct.key}_{k}", t.default) for k, t in ct.toggles.items()}
 
-if submitted:
-    page_url = st.session_state.get("product_url", "").strip()
-    cached_url = st.session_state.get("page_context_url", "")
-    page_context = (st.session_state.get("page_context", "")
-                    if page_url and page_url == cached_url else "")
-    page_fetch_error = ""
-    if page_url and not page_context and (not product.strip() or not audience.strip()
-                                          or not qualities.strip()):
-        with st.spinner("Reading the public product page..."):
-            try:
-                page = fetch_page_context(page_url)
-            except PageFetchError as error:
-                page_fetch_error = str(error)
-            else:
-                page_context = page.text
-                suggested_product, suggested_qualities, suggested_offer = _page_suggestions(page)
-                product = product.strip() or suggested_product
-                qualities = qualities.strip() or suggested_qualities
-                offer = offer.strip() or suggested_offer
-                st.session_state["page_context"] = page_context
-                st.session_state["page_context_url"] = page_url
-    if page_fetch_error:
-        st.error(page_fetch_error)
-    else:
-        brief = Brief(
-            product=product, audience=audience, qualities=qualities.splitlines(), offer=offer,
-            language=language, length=length, tone=tones[0], platform=platform, avoid=avoid,
-            extra=extra, versions=VERSIONS, copy_type=ct.key, toggles=toggle_values,
-            keywords=keywords, format=fmt_choice, pain_points=pain_points.splitlines(),
-            shots=shots, cta=cta, natural_mode=natural_mode, target_market=target_market)
-        missing = brief.missing()
-        if missing and not page_context:
-            names = {"product": "what you are promoting", "audience": "who it is for",
-                     "qualities": "the main benefits"}
-            st.warning("Please fill in: " + ", ".join(names.get(m, m) for m in missing)
-                       + " or paste a public product page URL.")
-        else:
-            tone_sequence = [tone for tone in tones for _ in range(VERSIONS)]
-            prompt_brief = replace(brief, versions=len(tone_sequence))
-            angle = st.session_state.get("gen_count", 0)
-            system, user = build_prompt(prompt_brief, angle_offset=angle,
-                                        version_tones=tone_sequence, page_context=page_context)
-            items, failure = [], ""
-            with st.status(f"Creating your {ct.noun}...", expanded=True) as status:
-                st.write("✍️ Sending your brief and all writing constraints to Gemini")
+with workspace_right:
+    if submitted:
+        page_url = st.session_state.get("product_url", "").strip()
+        cached_url = st.session_state.get("page_context_url", "")
+        page_context = (st.session_state.get("page_context", "")
+                        if page_url and page_url == cached_url else "")
+        page_fetch_error = ""
+        if page_url and not page_context and (not product.strip() or not audience.strip()
+                                              or not qualities.strip()):
+            with st.spinner("Reading the public product page..."):
                 try:
-                    text = ai(system, user, CREATIVITY)
-                except LLMError as error:
-                    failure = str(error)
+                    page = fetch_page_context(page_url)
+                except PageFetchError as error:
+                    page_fetch_error = str(error)
                 else:
-                    st.session_state["gen_count"] = angle + 1
-                    drafts = parse_versions(text)
-                    if drafts:
-                        tone_counts = {}
-                        for index, draft in enumerate(drafts):
-                            assets = parse_campaign_pack(draft) if brief.copy_type == "campaign" else None
-                            if brief.copy_type == "campaign" and not assets:
-                                failure = ("The AI returned an incomplete campaign pack. "
-                                           "Please try again.")
-                                items = []
-                                break
-                            tone = tone_sequence[min(index, len(tone_sequence) - 1)]
-                            tone_counts[tone] = tone_counts.get(tone, 0) + 1
-                            note = ""
-                            if VERSIONS > 1:
-                                note = f"{tone} · option {tone_counts[tone]}"
-                            elif len(tones) > 1:
-                                note = tone
-                            tone_brief = replace(brief, tone=tone, versions=1)
-                            item_text = campaign_pack_text(assets) if assets else draft
-                            item = {"text": item_text, "note": note, "brief": tone_brief}
-                            if assets:
-                                item["assets"] = assets
-                            items.append(item)
-                        if items and not failure:
-                            for item in items:
-                                remember(item)
-                            log_generation(replace(brief, tone=", ".join(tones)), [
-                                {"text": item["text"], "note": "Shown to the user"}
-                                for item in items
-                            ])
-                    else:
-                        failure = "The AI returned nothing. Try again."
-                status.update(label="Done" if items else "Could not finish",
-                              state="complete" if items else "error")
-            if items:
-                st.session_state.pop("video_result", None)
-                st.session_state["result"] = {"brief": brief, "versions": items}
-            else:
-                st.session_state.pop("result", None)
-                st.error(failure)
-
-# ---------- Result ----------
-result = st.session_state.get("result")
-if result:
-    brief = result["brief"]
-    result_type = get_copy_type(brief.copy_type)
-    items = result["versions"]
-    st.subheader(f"Your {result_type.noun}" + ("s" if len(items) > 1 else ""))
-
-    for idx, item in enumerate(list(items)):
-        vbrief = item.get("brief", brief)
-        n = idx + 1
-        note = f"  ·  {item['note']}" if item["note"] else ""
-        if item.get("assets"):
-            st.markdown(f"**Campaign pack {n}**{note}")
-            for asset_label in ("Video Script", "Social Caption", "Ad Copy"):
-                with st.container(border=True):
-                    st.markdown(f"**{asset_label}**")
-                    st.code(item["assets"][asset_label], language=None, wrap_lines=True)
+                    page_context = page.text
+                    suggested_product, suggested_qualities, suggested_offer = _page_suggestions(page)
+                    product = product.strip() or suggested_product
+                    qualities = qualities.strip() or suggested_qualities
+                    offer = offer.strip() or suggested_offer
+                    st.session_state["page_context"] = page_context
+                    st.session_state["page_context_url"] = page_url
+        if page_fetch_error:
+            st.error(page_fetch_error)
         else:
-            st.markdown(f"**Version {n}**{note}")
-            st.code(item["text"], language=None, wrap_lines=True)
-
-    if st.session_state.get("auth_user") and SUPABASE:
-        with st.expander("Review this result"):
-            for idx, item in enumerate(items):
-                review_brief = item.get("brief", brief)
-                with st.form(f"review_form_{idx}"):
-                    st.caption(f"Review version {idx + 1}" +
-                               (f" · {item['note']}" if item.get("note") else ""))
-                    rating = st.select_slider(
-                        "Rating", options=[1, 2, 3, 4, 5], value=5, key=f"review_rating_{idx}",
-                    )
-                    weak = st.text_area("What could be better?", key=f"review_weak_{idx}")
-                    rewrite = st.text_area("Your suggested rewrite (optional)",
-                                           key=f"review_rewrite_{idx}")
-                    review_submitted = st.form_submit_button(
-                        "Save review to my account", key=f"review_submit_{idx}",
-                    )
-                if review_submitted:
-                    review = make_review(review_brief, item, rating, weak, rewrite)
-                    try:
-                        saved_review = save_review(SUPABASE, st.session_state["auth_user"], review)
-                    except SupabaseError as error:
-                        st.error(f"Review was not saved: {error}")
-                    else:
-                        st.session_state.setdefault("saved_reviews", []).insert(0, saved_review)
-                        st.success("Review saved to your account.")
-    else:
-        st.caption("Sign in to save a review to your account.")
-
-    # Reuse the same brief for another format.
-    st.divider()
-    st.caption("Reuse these details for another format")
-    other_types = [lab for lab in labels if lab != result_type.label]
-    for col, lab in zip(st.columns(len(other_types)), other_types):
-        col.button(f"Make a {get_copy_type(type_by_label[lab]).noun}", key=f"switch_{lab}",
-                   on_click=switch_type, args=(lab,), use_container_width=True)
-
-    # ---------- Video ----------
-    st.divider()
-    st.subheader("🎬 Make a video from this script")
-    st.caption("Create a vertical video with your product pictures or clean text cards, optional "
-               "voiceover and on-screen captions.")
-    vlabels = [f"Version {i + 1}" + (f" ({it['note']})" if it.get("note") else "")
-               for i, it in enumerate(items)]
-    picked = st.selectbox("Which version?", list(range(len(items))), format_func=lambda i: vlabels[i],
-                          key="video_version")
-    vchosen = items[picked]
-    video_brief = vchosen.get("brief", brief)
-    video_text = vchosen.get("assets", {}).get("Video Script", vchosen["text"])
-    if video_brief.copy_type == "campaign":
-        video_brief = replace(video_brief, copy_type="script")
-    uploads = st.file_uploader(f"Your product pictures (optional, up to {MAX_IMAGES}; JPG, PNG, WebP)",
-                               type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True,
-                               key="video_images")
-    pictures = [u.getvalue() for u in (uploads or [])[:MAX_IMAGES]]
-    if uploads and len(uploads) > MAX_IMAGES:
-        st.caption(f"Only the first {MAX_IMAGES} pictures are used.")
-    want_voice = st.checkbox("Add a voiceover (free Microsoft voice)", value=True, key="video_voice")
-    voice_choices = voice_options("English")
-
-    vc1, vc2 = st.columns([2, 1])
-    voice_label = vc1.selectbox(
-        "Voice",
-        list(voice_choices),
-        key="video_voice_label",
-        disabled=not want_voice,
-        help="Natural voices sound more human. Clear and British voices are steadier but flatter.",
-    )
-    speed_label = vc2.selectbox(
-        "Speed",
-        ["Slower", "Normal", "Faster"],
-        index=1,
-        key="video_voice_speed",
-        disabled=not want_voice,
-    )
-
-    voice_name = voice_choices[voice_label]
-    voice_rate = {"Slower": "-8%", "Normal": "+0%", "Faster": "+8%"}[speed_label]
-    voice_label_lower = voice_label.lower()
-    voice_gender = "Male" if ("male" in voice_label_lower and "female" not in voice_label_lower) else "Female"
-
-    sample_text = (spoken_text(video_text, video_brief) or
-                   "Here's how your voiceover will sound. Clear, natural, and easy to follow.").strip()
-    if len(sample_text) > 180:
-        sample_text = sample_text[:180].rsplit(" ", 1)[0] + "..."
-
-    if want_voice and st.button("Preview this voice", key="preview_voice"):
-        preview_dir = Path(tempfile.mkdtemp(prefix="voice_preview_"))
-        try:
-            with st.spinner("Making a short sample..."):
-                preview_path = preview_dir / "preview.mp3"
-                synthesize(sample_text, voice_name, preview_path, rate=voice_rate)
-                preview_bytes = preview_path.read_bytes()
-            st.audio(preview_bytes, format="audio/mp3")
-            st.caption(f"Voice preview text: {sample_text}")
-        except AssetError as err:
-            st.warning(str(err))
-        finally:
-            shutil.rmtree(preview_dir, ignore_errors=True)
-    has_on_screen_text = bool(parse_shot_list(video_text))
-    want_captions = st.checkbox("Show captions of the voiceover", value=not has_on_screen_text,
-                                key=f"video_captions_{picked}")
-    video_request = VideoRequest(text=video_text, brief=video_brief, images=pictures,
-                                 voice=want_voice, voice_gender=voice_gender,
-                                 voice_name=voice_name, voice_rate=voice_rate,
-                                 captions=want_captions)
-    auto_plan = build_plan(video_request)
-    if not auto_plan:
-        st.info("This version has no text to turn into a video.")
-    else:
-        overrides = {}
-        with st.expander(f"What the video will show ({len(auto_plan)} parts)"):
-            for row in auto_plan:
-                label = f"{row['time']}: {row['visual'] or row['voiceover']}"[:90]
-                choice = st.selectbox(label, SOURCE_CHOICES, key=f"video_src_{picked}_{row['index']}",
-                                      help=f"Automatic choice: {row['source']}")
-                if choice != "Auto":
-                    overrides[row["index"]] = choice
-            video_request.overrides = overrides
-        made_so_far = st.session_state.get("videos_made", 0)
-        if st.button("🎬 Make the video", key="make_video", type="primary"):
-            if made_so_far >= VIDEO_LIMIT:
-                st.warning(f"That is the most videos for one visit ({VIDEO_LIMIT}). Reload to start again.")
+            brief = Brief(
+                product=product, audience=audience, qualities=qualities.splitlines(), offer=offer,
+                language=language, length=length, tone=tones[0], platform=platform, avoid=avoid,
+                extra=extra, versions=VERSIONS, copy_type=ct.key, toggles=toggle_values,
+                keywords=keywords, format=fmt_choice, pain_points=pain_points.splitlines(),
+                shots=shots, cta=cta, natural_mode=natural_mode, target_market=target_market)
+            missing = brief.missing()
+            if missing and not page_context:
+                names = {"product": "what you are promoting", "audience": "who it is for",
+                         "qualities": "the main benefits"}
+                st.warning("Please fill in: " + ", ".join(names.get(m, m) for m in missing)
+                           + " or paste a public product page URL.")
             else:
-                bar = st.progress(0.0, text="Starting")
+                tone_sequence = [tone for tone in tones for _ in range(VERSIONS)]
+                prompt_brief = replace(brief, versions=len(tone_sequence))
+                angle = st.session_state.get("gen_count", 0)
+                system, user = build_prompt(prompt_brief, angle_offset=angle,
+                                            version_tones=tone_sequence, page_context=page_context)
+                items, failure = [], ""
+                with st.status(f"Creating your {ct.noun}...", expanded=True) as status:
+                    st.write("✍️ Sending your brief and all writing constraints to Gemini")
+                    try:
+                        text = ai(system, user, CREATIVITY)
+                    except LLMError as error:
+                        failure = str(error)
+                    else:
+                        st.session_state["gen_count"] = angle + 1
+                        drafts = parse_versions(text)
+                        if drafts:
+                            tone_counts = {}
+                            for index, draft in enumerate(drafts):
+                                assets = parse_campaign_pack(draft) if brief.copy_type == "campaign" else None
+                                if brief.copy_type == "campaign" and not assets:
+                                    failure = ("The AI returned an incomplete campaign pack. "
+                                               "Please try again.")
+                                    items = []
+                                    break
+                                tone = tone_sequence[min(index, len(tone_sequence) - 1)]
+                                tone_counts[tone] = tone_counts.get(tone, 0) + 1
+                                note = ""
+                                if VERSIONS > 1:
+                                    note = f"{tone} · option {tone_counts[tone]}"
+                                elif len(tones) > 1:
+                                    note = tone
+                                tone_brief = replace(brief, tone=tone, versions=1)
+                                item_text = campaign_pack_text(assets) if assets else draft
+                                item = {"text": item_text, "note": note, "brief": tone_brief}
+                                if assets:
+                                    item["assets"] = assets
+                                items.append(item)
+                            if items and not failure:
+                                for item in items:
+                                    remember(item)
+                                log_generation(replace(brief, tone=", ".join(tones)), [
+                                    {"text": item["text"], "note": "Shown to the user"}
+                                    for item in items
+                                ])
+                        else:
+                            failure = "The AI returned nothing. Try again."
+                    status.update(label="Done" if items else "Could not finish",
+                                  state="complete" if items else "error")
+                if items:
+                    st.session_state.pop("video_result", None)
+                    st.session_state["result"] = {"brief": brief, "versions": items}
+                else:
+                    st.session_state.pop("result", None)
+                    st.error(failure)
+
+    # ---------- Result ----------
+    result = st.session_state.get("result")
+    if result:
+        brief = result["brief"]
+        result_type = get_copy_type(brief.copy_type)
+        items = result["versions"]
+        with st.container(border=True, key="output-card"):
+            st.subheader(f"Your {result_type.noun}" + ("s" if len(items) > 1 else ""))
+
+            for idx, item in enumerate(list(items)):
+                note = f"  ·  {item['note']}" if item["note"] else ""
+                if item.get("assets"):
+                    st.markdown(f"**Campaign pack {idx + 1}**{note}")
+                    for asset_label in ("Video Script", "Social Caption", "Ad Copy"):
+                        with st.container(border=True):
+                            st.markdown(f"**{asset_label}**")
+                            st.code(item["assets"][asset_label], language=None, wrap_lines=True)
+                else:
+                    st.markdown(f"**Version {idx + 1}**{note}")
+                    st.code(item["text"], language=None, wrap_lines=True)
+
+        if st.session_state.get("auth_user") and SUPABASE:
+            with st.expander("Review this result"):
+                for idx, item in enumerate(items):
+                    review_brief = item.get("brief", brief)
+                    with st.form(f"review_form_{idx}"):
+                        st.caption(f"Review version {idx + 1}" +
+                                   (f" · {item['note']}" if item.get("note") else ""))
+                        rating = st.select_slider(
+                            "Rating", options=[1, 2, 3, 4, 5], value=5, key=f"review_rating_{idx}",
+                        )
+                        weak = st.text_area("What could be better?", key=f"review_weak_{idx}")
+                        rewrite = st.text_area("Your suggested rewrite (optional)",
+                                               key=f"review_rewrite_{idx}")
+                        review_submitted = st.form_submit_button(
+                            "Save review to my account", key=f"review_submit_{idx}",
+                        )
+                    if review_submitted:
+                        review = make_review(review_brief, item, rating, weak, rewrite)
+                        try:
+                            saved_review = save_review(SUPABASE, st.session_state["auth_user"], review)
+                        except SupabaseError as error:
+                            st.error(f"Review was not saved: {error}")
+                        else:
+                            st.session_state.setdefault("saved_reviews", []).insert(0, saved_review)
+                            st.success("Review saved to your account.")
+        else:
+            st.caption("Sign in to save a review to your account.")
+
+        # Reuse the same brief for another format.
+        st.divider()
+        st.caption("Reuse these details for another format")
+        other_types = [lab for lab in labels if lab != result_type.label]
+        for col, lab in zip(st.columns(len(other_types)), other_types):
+            col.button(f"Make a {get_copy_type(type_by_label[lab]).noun}", key=f"switch_{lab}",
+                       on_click=switch_type, args=(lab,), use_container_width=True)
+
+        # ---------- Video ----------
+        with st.container(border=True, key="video-card"):
+            st.subheader("🎬 Make a video from this script")
+            st.caption("Create a vertical video with your product pictures or clean text cards, optional "
+                       "voiceover and on-screen captions.")
+            vlabels = [f"Version {i + 1}" + (f" ({it['note']})" if it.get("note") else "")
+                       for i, it in enumerate(items)]
+            picked = st.selectbox("Which version?", list(range(len(items))), format_func=lambda i: vlabels[i],
+                                  key="video_version")
+            vchosen = items[picked]
+            video_brief = vchosen.get("brief", brief)
+            video_text = vchosen.get("assets", {}).get("Video Script", vchosen["text"])
+            if video_brief.copy_type == "campaign":
+                video_brief = replace(video_brief, copy_type="script")
+            uploads = st.file_uploader(f"Your product pictures (optional, up to {MAX_IMAGES}; JPG, PNG, WebP)",
+                                       type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True,
+                                       key="video_images")
+            pictures = [u.getvalue() for u in (uploads or [])[:MAX_IMAGES]]
+            if uploads and len(uploads) > MAX_IMAGES:
+                st.caption(f"Only the first {MAX_IMAGES} pictures are used.")
+            want_voice = st.checkbox("Add a voiceover (free Microsoft voice)", value=True, key="video_voice")
+            voice_choices = voice_options("English")
+
+            vc1, vc2 = st.columns([2, 1])
+            voice_label = vc1.selectbox(
+                "Voice",
+                list(voice_choices),
+                key="video_voice_label",
+                disabled=not want_voice,
+                help="Natural voices sound more human. Clear and British voices are steadier but flatter.",
+            )
+            speed_label = vc2.selectbox(
+                "Speed",
+                ["Slower", "Normal", "Faster"],
+                index=1,
+                key="video_voice_speed",
+                disabled=not want_voice,
+            )
+
+            voice_name = voice_choices[voice_label]
+            voice_rate = {"Slower": "-8%", "Normal": "+0%", "Faster": "+8%"}[speed_label]
+            voice_label_lower = voice_label.lower()
+            voice_gender = "Male" if ("male" in voice_label_lower and "female" not in voice_label_lower) else "Female"
+
+            sample_text = (spoken_text(video_text, video_brief) or
+                           "Here's how your voiceover will sound. Clear, natural, and easy to follow.").strip()
+            if len(sample_text) > 180:
+                sample_text = sample_text[:180].rsplit(" ", 1)[0] + "..."
+
+            if want_voice and st.button("Preview this voice", key="preview_voice"):
+                preview_dir = Path(tempfile.mkdtemp(prefix="voice_preview_"))
                 try:
-                    made = make_video(video_request,
-                                      progress=lambda f, m: bar.progress(min(f, 1.0), text=m))
-                    video_bytes = made.path.read_bytes()
-                    shutil.rmtree(made.path.parent, ignore_errors=True)
-                    st.session_state["video_result"] = {"bytes": video_bytes, "seconds": made.seconds,
-                                                         "notes": made.notes}
-                    st.session_state["videos_made"] = made_so_far + 1
-                    log_note(f"Made a video: {len(made.plan)} parts, {made.seconds:.0f}s")
-                except RenderError as error:
-                    st.error(str(error))
-                except Exception:
-                    st.error("Something went wrong making the video. Try again, or with fewer pictures.")
+                    with st.spinner("Making a short sample..."):
+                        preview_path = preview_dir / "preview.mp3"
+                        synthesize(sample_text, voice_name, preview_path, rate=voice_rate)
+                        preview_bytes = preview_path.read_bytes()
+                    st.audio(preview_bytes, format="audio/mp3")
+                    st.caption(f"Voice preview text: {sample_text}")
+                except AssetError as err:
+                    st.warning(str(err))
                 finally:
-                    bar.empty()
-    ready = st.session_state.get("video_result")
-    if ready:
-        st.video(ready["bytes"], format="video/mp4",
-                 alt="Vertical product video made from the selected script")
-        st.download_button("⬇️ Download the video (.mp4)", ready["bytes"],
-                           "content-writer-ai-video.mp4", "video/mp4", key="dl_video")
-        st.caption(f"{ready['seconds']:.0f} seconds, vertical 720 x 1280.")
-        for note in ready["notes"]:
-            st.warning(note)
-        st.caption("Check the voice, captions and pictures before you post. You are responsible for having the "
-                   "right to use any pictures you upload.")
+                    shutil.rmtree(preview_dir, ignore_errors=True)
+            has_on_screen_text = bool(parse_shot_list(video_text))
+            want_captions = st.checkbox("Show captions of the voiceover", value=not has_on_screen_text,
+                                        key=f"video_captions_{picked}")
+            video_request = VideoRequest(text=video_text, brief=video_brief, images=pictures,
+                                         voice=want_voice, voice_gender=voice_gender,
+                                         voice_name=voice_name, voice_rate=voice_rate,
+                                         captions=want_captions)
+            auto_plan = build_plan(video_request)
+            if not auto_plan:
+                st.info("This version has no text to turn into a video.")
+            else:
+                overrides = {}
+                with st.expander(f"What the video will show ({len(auto_plan)} parts)"):
+                    for row in auto_plan:
+                        label = f"{row['time']}: {row['visual'] or row['voiceover']}"[:90]
+                        choice = st.selectbox(label, SOURCE_CHOICES, key=f"video_src_{picked}_{row['index']}",
+                                              help=f"Automatic choice: {row['source']}")
+                        if choice != "Auto":
+                            overrides[row["index"]] = choice
+                    video_request.overrides = overrides
+                made_so_far = st.session_state.get("videos_made", 0)
+                if st.button("🎬 Make the video", key="make_video", type="primary"):
+                    if made_so_far >= VIDEO_LIMIT:
+                        st.warning(f"That is the most videos for one visit ({VIDEO_LIMIT}). Reload to start again.")
+                    else:
+                        bar = st.progress(0.0, text="Starting")
+                        try:
+                            made = make_video(video_request,
+                                              progress=lambda f, m: bar.progress(min(f, 1.0), text=m))
+                            video_bytes = made.path.read_bytes()
+                            shutil.rmtree(made.path.parent, ignore_errors=True)
+                            st.session_state["video_result"] = {"bytes": video_bytes, "seconds": made.seconds,
+                                                                 "notes": made.notes}
+                            st.session_state["videos_made"] = made_so_far + 1
+                            log_note(f"Made a video: {len(made.plan)} parts, {made.seconds:.0f}s")
+                        except RenderError as error:
+                            st.error(str(error))
+                        except Exception:
+                            st.error("Something went wrong making the video. Try again, or with fewer pictures.")
+                        finally:
+                            bar.empty()
+            ready = st.session_state.get("video_result")
+            if ready:
+                st.video(ready["bytes"], format="video/mp4",
+                         alt="Vertical product video made from the selected script")
+                st.download_button("⬇️ Download the video (.mp4)", ready["bytes"],
+                                   "content-writer-ai-video.mp4", "video/mp4", key="dl_video")
+                st.caption(f"{ready['seconds']:.0f} seconds, vertical 720 x 1280.")
+                for note in ready["notes"]:
+                    st.warning(note)
+                st.caption("Check the voice, captions and pictures before you post. You are responsible for having the "
+                           "right to use any pictures you upload.")
+    else:
+        with st.container(border=True, key="output-empty-card"):
+            st.subheader("Your output")
+            st.caption("Choose a format, add your brief and create your first draft to see it here.")
 
 # ---------- Recent work ----------
 history = st.session_state.get("history", [])

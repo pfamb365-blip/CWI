@@ -1,10 +1,25 @@
 [theme]
 base = "light"
-primaryColor = "#0F766E"
-backgroundColor = "#FCFCFA"
-secondaryBackgroundColor = "#F4F7F6"
-textColor = "#172B2A"
-font = "sans serif"
+primaryColor = "#005C55"
+backgroundColor = "#F7FAF8"
+secondaryBackgroundColor = "#F1F4F3"
+textColor = "#181C1C"
+borderColor = "#BDC9C6"
+linkColor = "#005C55"
+codeBackgroundColor = "#EBEFED"
+codeTextColor = "#181C1C"
+font = "'Instrument Sans':https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap"
+headingFont = "Alata:https://fonts.googleapis.com/css2?family=Alata&display=swap"
+codeFont = "'Source Code Pro':https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500&display=swap"
+baseFontSize = 14
+baseFontWeight = 400
+headingFontSizes = ["36px", "24px", "20px", "18px", "16px", "14px"]
+headingFontWeights = [400, 400, 400, 400, 400, 400]
+baseRadius = "8px"
+buttonRadius = "8px"
+showWidgetBorder = true
+paddingTop = "1.5rem"
+paddingBottom = "2rem"
 
 [browser]
 gatherUsageStats = false
