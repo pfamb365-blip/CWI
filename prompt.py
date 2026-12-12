@@ -307,6 +307,7 @@ class Brief:
     cta: str = ""                                      # exact call to action, if given
     natural_mode: bool = False
     target_market: str = "Global / Neutral English"
+    buyer_awareness: str = "Auto / Balanced"
     qualities_clean: list = field(init=False, default_factory=list)
     pain_points_clean: list = field(init=False, default_factory=list)
 

@@ -10,7 +10,8 @@ def test_the_privacy_page_discloses_what_the_tool_really_does():
     for needle in ("Google", "free tier", "developer", "current app session", "Microsoft",
                    "We don't sell your data", "not legal advice", "Children",
                    "opt in", "deletion", "History CSV", "configured Discord webhook",
-                   "public webpage", "page text", "Gemini"):
+                   "public webpage", "page text", "Gemini", "Supabase Auth",
+                   "row-level security", "Guest use", "service-role"):
         assert needle in text, needle
     assert "[YOUR" not in text and "TBD" not in text        # no placeholders left
 

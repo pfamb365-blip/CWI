@@ -12,9 +12,13 @@ from pathlib import Path
 
 import streamlit as st
 
+from auth import (SupabaseConfig, SupabaseError, config_from_secrets, sign_in, sign_out,
+                  sign_up)
 from feedback import (DiscordExportError, feedback_csv_bytes, generation_messages,
                       history_messages, note_messages, post_discord, post_discord_async)
 from exports import history_csv, parse_shot_list
+from persistence import (load_history, load_reviews, reviews_csv_bytes, save_history_item,
+                         save_review)
 from video_pipeline import MAX_IMAGES, VideoRequest, build_plan, make_video
 from video_plan import SOURCE_CHOICES
 from video_assets import AssetError, synthesize, voice_options
@@ -154,6 +158,149 @@ def password_gate() -> None:
 
 password_gate()
 
+try:
+    SUPABASE = config_from_secrets(st.secrets)
+    SUPABASE_CONFIG_ERROR = ""
+except SupabaseError as error:
+    SUPABASE = None
+    SUPABASE_CONFIG_ERROR = str(error)
+
+
+def clear_account_session() -> None:
+    for key in ("auth_user", "history", "history_loaded_for", "saved_reviews",
+                "account_data_error", "history_persistence_error", "result", "video_result",
+                "signup_password", "login_password", "signup_error", "login_error"):
+        st.session_state.pop(key, None)
+    private_fields = {
+        "product", "audience", "qualities", "offer", "pain_points", "cta", "avoid", "extra",
+        "keywords", "tones", "language", "natural_mode", "target_market", "product_url",
+        "buyer_awareness", "page_context", "page_context_url", "copy_type_label",
+    }
+    for key in list(st.session_state.keys()):
+        if (key in private_fields
+                or key.startswith(("script_", "caption_", "ad_", "product_", "campaign_",
+                                   "carousel_", "video_"))):
+            st.session_state.pop(key, None)
+
+
+def submit_signup(config: SupabaseConfig) -> None:
+    try:
+        user_session = sign_up(
+            config,
+            st.session_state.get("signup_email", ""),
+            st.session_state.get("signup_password", ""),
+        )
+    except SupabaseError as error:
+        st.session_state["signup_error"] = str(error)
+        st.session_state.pop("auth_notice", None)
+    else:
+        st.session_state.pop("signup_error", None)
+        if user_session:
+            st.session_state["auth_user"] = user_session
+        else:
+            st.session_state["auth_notice"] = "Check your email to confirm your account, then log in."
+    finally:
+        st.session_state["signup_password"] = ""
+
+
+def submit_login(config: SupabaseConfig) -> None:
+    try:
+        user_session = sign_in(
+            config,
+            st.session_state.get("login_email", ""),
+            st.session_state.get("login_password", ""),
+        )
+    except SupabaseError as error:
+        st.session_state["login_error"] = str(error)
+    else:
+        st.session_state["auth_user"] = user_session
+        st.session_state.pop("login_error", None)
+    finally:
+        st.session_state["login_password"] = ""
+
+
+def render_auth(config: SupabaseConfig | None) -> None:
+    user = st.session_state.get("auth_user")
+    if user:
+        st.sidebar.caption(f"Signed in as {user.get('email') or user['user_id']}")
+        if st.sidebar.button("Log Out", key="logout"):
+            logout_error = ""
+            if config:
+                try:
+                    sign_out(config, user)
+                except SupabaseError as error:
+                    logout_error = str(error)
+            clear_account_session()
+            if logout_error:
+                st.session_state["auth_notice"] = logout_error
+            st.rerun()
+        return
+
+    if config:
+        with st.container(border=True):
+            st.subheader("Your account")
+            signup_tab, login_tab = st.tabs(["Sign Up", "Log In"])
+            with signup_tab:
+                with st.form("signup_form"):
+                    st.text_input("Email", key="signup_email")
+                    st.text_input(
+                        "Password", type="password", key="signup_password",
+                        help="Supabase Auth securely hashes and verifies your password.",
+                    )
+                    st.form_submit_button(
+                        "Create free account", key="signup_submit",
+                        on_click=submit_signup, args=(config,),
+                    )
+                if st.session_state.get("signup_error"):
+                    st.error(st.session_state["signup_error"])
+            with login_tab:
+                with st.form("login_form"):
+                    st.text_input("Email", key="login_email")
+                    st.text_input("Password", type="password", key="login_password")
+                    st.form_submit_button(
+                        "Log In", key="login_submit", on_click=submit_login, args=(config,),
+                    )
+                if st.session_state.get("login_error"):
+                    st.error(st.session_state["login_error"])
+    elif SUPABASE_CONFIG_ERROR:
+        st.error(f"Account sign-in is unavailable: {SUPABASE_CONFIG_ERROR}")
+    else:
+        st.caption(
+            "Account sign-in is not configured. Guests can use the app, but their history "
+            "is temporary to this session. To enable accounts, configure Supabase secrets "
+            "and run supabase/schema.sql."
+        )
+
+
+def load_account_data(config: SupabaseConfig | None) -> None:
+    user = st.session_state.get("auth_user")
+    if not user:
+        st.session_state.setdefault("history", [])
+        return
+    if not config:
+        clear_account_session()
+        st.session_state["account_data_error"] = "Supabase is not configured; please log in again later."
+        return
+    if st.session_state.get("history_loaded_for") == user["user_id"]:
+        return
+    st.session_state["history"] = []
+    st.session_state["saved_reviews"] = []
+    errors = []
+    try:
+        st.session_state["history"] = load_history(config, user)
+    except SupabaseError as error:
+        errors.append(f"History: {error}")
+    try:
+        st.session_state["saved_reviews"] = load_reviews(config, user)
+    except SupabaseError as error:
+        errors.append(f"Reviews: {error}")
+    if errors:
+        st.session_state["account_data_error"] = " ".join(errors)
+    else:
+        st.session_state.pop("account_data_error", None)
+    st.session_state["history_loaded_for"] = user["user_id"]
+
+
 sid = st.session_state.setdefault("sid", uuid.uuid4().hex[:6])
 WEBHOOK_CONFIGURED = get_setting("DISCORD_WEBHOOK_URL")
 
@@ -169,6 +316,19 @@ def WEBHOOK() -> str:
 st.title("Content Writer AI", icon=":material/edit_note:")
 st.caption("Share your brief once. Gemini combines it with the writing rules and constraints to create "
            "ready-to-use copy in one request.")
+render_auth(SUPABASE)
+load_account_data(SUPABASE)
+if st.session_state.get("auth_notice"):
+    st.info(st.session_state.pop("auth_notice"))
+if st.session_state.get("account_data_error"):
+    st.error(f"Could not restore your account data: {st.session_state['account_data_error']}")
+    if st.button("Retry loading saved account data", key="retry_account_data"):
+        st.session_state.pop("history_loaded_for", None)
+        st.rerun()
+if st.session_state.get("auth_user"):
+    st.info("Your history and reviews are saved to your account and restored when you log in.")
+else:
+    st.info("Guest mode: generated history is temporary to this app session and is not saved to an account.")
 
 CREATIVITY = 0.8
 
@@ -225,9 +385,45 @@ def send_history_on_download() -> None:
 
 def remember(item: dict) -> None:
     history = st.session_state.setdefault("history", [])
-    history.append({"time": datetime.now().isoformat(timespec="seconds"), "brief": item["brief"],
-                    "text": item["text"], "note": item.get("note", "")})
+    entry = {"time": datetime.now().isoformat(timespec="seconds"), "brief": item["brief"],
+             "text": item["text"], "note": item.get("note", "")}
+    history.append(entry)
     del history[:-50]
+    user = st.session_state.get("auth_user")
+    if user and SUPABASE:
+        try:
+            save_history_item(SUPABASE, user, entry)
+        except SupabaseError as error:
+            st.session_state["history_persistence_error"] = str(error)
+        else:
+            st.session_state.pop("history_persistence_error", None)
+
+
+def make_review(brief: Brief, item: dict, rating: int, weak: str, rewrite: str) -> dict:
+    return {
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "copy_type": brief.copy_type,
+        "format": brief.format,
+        "platform": brief.platform,
+        "product": brief.product,
+        "audience": brief.audience,
+        "qualities": "\n".join(brief.qualities),
+        "offer": brief.offer,
+        "pain_points": "\n".join(brief.pain_points),
+        "cta": brief.cta,
+        "shots": brief.shots,
+        "extra": brief.extra,
+        "avoid": brief.avoid,
+        "keywords": brief.keywords,
+        "language": brief.language,
+        "length": brief.length,
+        "tone": brief.tone,
+        "version_note": item.get("note", ""),
+        "script": item["text"],
+        "rating": rating,
+        "whats_weak": weak,
+        "expert_rewrite": rewrite,
+    }
 
 
 def reuse_brief(position: int) -> None:
@@ -507,6 +703,34 @@ if result:
             st.markdown(f"**Version {n}**{note}")
             st.code(item["text"], language=None, wrap_lines=True)
 
+    if st.session_state.get("auth_user") and SUPABASE:
+        with st.expander("Review this result"):
+            for idx, item in enumerate(items):
+                review_brief = item.get("brief", brief)
+                with st.form(f"review_form_{idx}"):
+                    st.caption(f"Review version {idx + 1}" +
+                               (f" · {item['note']}" if item.get("note") else ""))
+                    rating = st.select_slider(
+                        "Rating", options=[1, 2, 3, 4, 5], value=5, key=f"review_rating_{idx}",
+                    )
+                    weak = st.text_area("What could be better?", key=f"review_weak_{idx}")
+                    rewrite = st.text_area("Your suggested rewrite (optional)",
+                                           key=f"review_rewrite_{idx}")
+                    review_submitted = st.form_submit_button(
+                        "Save review to my account", key=f"review_submit_{idx}",
+                    )
+                if review_submitted:
+                    review = make_review(review_brief, item, rating, weak, rewrite)
+                    try:
+                        saved_review = save_review(SUPABASE, st.session_state["auth_user"], review)
+                    except SupabaseError as error:
+                        st.error(f"Review was not saved: {error}")
+                    else:
+                        st.session_state.setdefault("saved_reviews", []).insert(0, saved_review)
+                        st.success("Review saved to your account.")
+    else:
+        st.caption("Sign in to save a review to your account.")
+
     # Reuse the same brief for another format.
     st.divider()
     st.caption("Reuse these details for another format")
@@ -633,7 +857,8 @@ if result:
 # ---------- Recent work ----------
 history = st.session_state.get("history", [])
 if history:
-    with st.expander(f"History of this visit ({len(history)})"):
+    history_title = "Saved account history" if st.session_state.get("auth_user") else "History of this visit"
+    with st.expander(f"{history_title} ({len(history)})"):
         for position in range(len(history) - 1, max(len(history) - 21, -1), -1):
             entry = history[position]
             hb = entry["brief"]
@@ -664,12 +889,36 @@ if history:
             else:
                 st.error(upload_result[1])
 
+if st.session_state.get("history_persistence_error"):
+    st.error(f"Your result is available for this session, but was not saved to your account: "
+             f"{st.session_state['history_persistence_error']}")
+
+saved_reviews = st.session_state.get("saved_reviews", [])
+if st.session_state.get("auth_user") and saved_reviews:
+    st.divider()
+    with st.expander(f"Your saved reviews ({len(saved_reviews)})"):
+        for index, review in enumerate(saved_reviews[:20]):
+            st.markdown(
+                f"**{review.get('rating', '?')}/5 · {review.get('copy_type', 'Result')} · "
+                f"{review.get('product', '')}**"
+            )
+            if review.get("whats_weak"):
+                st.caption(f"What could be better: {review['whats_weak']}")
+            if review.get("expert_rewrite"):
+                st.text_area(
+                    "Suggested rewrite", value=review["expert_rewrite"], disabled=True,
+                    key=f"saved_review_rewrite_{index}_{review.get('id', '')}",
+                )
+        st.download_button(
+            "⬇️ Download my saved reviews (CSV)", reviews_csv_bytes(saved_reviews),
+            "my-reviews.csv", "text/csv", key="dl_account_reviews",
+        )
+
 data = feedback_csv_bytes(FEEDBACK_FILE)
 if data:
     st.divider()
     st.download_button("⬇️ Download all reviews (CSV)", data, "feedback.csv", "text/csv")
-    st.caption("On the free hosted version, saved reviews can disappear when the app restarts, "
-               "so download them regularly.")
+    st.caption("This existing local reviews CSV is separate from your account's saved reviews.")
 
 with st.expander("How Content Writer AI works"):
     st.markdown(

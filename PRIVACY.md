@@ -19,6 +19,14 @@ offers to help build the brief.
   service. Pictures you upload stay on the server only while the video is rendered, then
   they are deleted.
 - **Hosting.** Streamlit Community Cloud.
+- **Accounts (optional).** If account sign-in is enabled, Supabase Auth handles email and
+  password sign-up/login, and Supabase Postgres stores generated history and reviews. The
+  database uses row-level security to restrict each account to its own records. Passwords are sent only to
+  Supabase Auth over HTTPS and are not stored by this app. Use only a Supabase anon/publishable
+  key in Streamlit secrets; do not place a service-role key in the app.
+- **Guest use.** Without signing in, generated history is held only in the current app session
+  and may disappear when the session ends or the app restarts. It is not saved to an account.
+  Persistent history and reviews require signing in.
 - **Developer log (opt in).** A copy of your brief and result is sent to a private channel
   the developer uses to fix problems ONLY if you tick the box under Privacy. It is off by
   default, never resold, never published. If you do not opt in, nothing is sent to the
@@ -28,14 +36,16 @@ offers to help build the brief.
   messages (one per result) when you download it. It includes product details and generated
   text from your current visit. This option is off by default.
 
-**What we don't do.** We don't sell your data and there are no accounts. Generated work
-stays in your current app session unless you choose to save a review.
+**What we don't do.** We don't sell your data. Account registration is optional; when
+enabled, account history and reviews are saved to the signed-in user's Supabase account.
 
 **Please don't enter** confidential client information, passwords or other people's
 personal data. Use general or made-up details if in doubt.
 
-**Retention and deletion.** Messages in the developer's private channel are kept up to
-90 days, then deleted. Email or open an issue to request deletion of anything you sent.
+**Retention and deletion.** Each account retains its 50 most recent generated results.
+Account reviews remain until the account is deleted or the app's Supabase data is removed.
+Messages in the developer's private channel are kept up to 90 days, then deleted. Email or
+open an issue to request deletion of anything you sent.
 
 **Children.** This tool is not meant for children.
 

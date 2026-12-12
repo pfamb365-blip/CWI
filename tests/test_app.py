@@ -6,8 +6,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from streamlit.testing.v1 import AppTest
 
+from auth import SupabaseConfig
 from llm import LLMError
 from page_context import PageContext, PageFetchError
+from prompt import Brief
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -53,6 +55,75 @@ def test_the_page_loads_with_the_outcome_picker():
         "Step 2: Tell us about your product",
     }
     assert not at.toggle
+
+
+def test_guest_mode_explains_that_history_is_temporary():
+    at = fresh()
+    assert not at.exception
+    assert any("temporary to this app session" in item.value for item in at.info)
+
+
+def test_signup_logs_in_and_restores_account_data_without_retaining_password():
+    user = {
+        "user_id": "user-123",
+        "email": "writer@example.com",
+        "access_token": "access-token",
+        "refresh_token": "refresh-token",
+        "expires_at": 9999999999,
+    }
+    with patch("auth.config_from_secrets",
+               return_value=SupabaseConfig("https://project.supabase.co", "anon-key")), \
+            patch("auth.sign_up", return_value=user) as signup, \
+    patch("persistence.load_history", return_value=[{
+        "time": "2026-12-12T22:00:00Z", "brief": Brief(
+            product="Saved bottle", audience="Students", qualities=["Keeps cold"],
+        ), "text": "Restored", "note": "",
+    }]), \
+            patch("persistence.load_reviews", return_value=[]):
+        at = fresh()
+        at.text_input(key="signup_email").set_value("writer@example.com")
+        at.text_input(key="signup_password").set_value("very-secret-password")
+        at.button(key="signup_submit").click().run(timeout=30)
+
+    assert not at.exception
+    assert signup.called
+    assert at.session_state["auth_user"]["user_id"] == "user-123"
+    assert at.session_state["history"][0]["text"] == "Restored"
+    assert not at.session_state.get("signup_password")
+    assert any(button.key == "logout" for button in at.sidebar.button)
+
+
+def test_signed_in_user_can_save_a_review_for_a_generated_result():
+    user = {
+        "user_id": "user-123",
+        "email": "writer@example.com",
+        "access_token": "access-token",
+        "refresh_token": "refresh-token",
+        "expires_at": 9999999999,
+    }
+    saved = {"rating": 4, "product": "Steel bottle"}
+    with patch("auth.config_from_secrets",
+               return_value=SupabaseConfig("https://project.supabase.co", "anon-key")), \
+            patch("persistence.load_history", return_value=[]), \
+            patch("persistence.load_reviews", return_value=[]), \
+            patch("persistence.save_history_item") as save_history, \
+            patch("persistence.save_review", return_value=saved) as save_account_review, \
+            patch("llm.generate", return_value=GOOD):
+        at = AppTest.from_file(APP)
+        at.session_state["auth_user"] = user
+        at.run(timeout=30)
+        fill(at)
+        at.button(key="submit").click().run(timeout=30)
+        at.select_slider(key="review_rating_0").set_value(4)
+        at.text_area(key="review_weak_0").set_value("Tighten the opening")
+        at.button(key="review_submit_0").click().run(timeout=30)
+
+    assert not at.exception
+    assert save_history.called
+    assert save_account_review.called
+    assert save_account_review.call_args.args[2]["rating"] == 4
+    assert save_account_review.call_args.args[2]["whats_weak"] == "Tighten the opening"
+    assert at.session_state["saved_reviews"][0]["product"] == "Steel bottle"
 
 
 def test_a_result_appears_after_generating():

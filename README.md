@@ -42,11 +42,29 @@ Free Gemini key: https://aistudio.google.com
 
 1. Push to GitHub.
 2. https://share.streamlit.io -> New app -> main file `app.py`.
-3. Advanced settings -> Secrets:
+3. Optional: create a free Supabase project with Auth email/password enabled and run
+   [`supabase/schema.sql`](./supabase/schema.sql) in its SQL Editor. The tables use
+   row-level security so each account can read and write only its own history and reviews.
+   The database automatically retains each user's 50 most recent generated results.
+4. Add Streamlit secrets in App settings -> Secrets:
 
         GEMINI_API_KEY = "your-key"
         # APP_PASSWORD = "optional"
         # DISCORD_WEBHOOK_URL = "optional, dev log (only fires if the user opts in)"
+        SUPABASE_URL = "https://your-project-id.supabase.co"
+        SUPABASE_ANON_KEY = "your-anon-or-publishable-key"
+
+Use only the Supabase anon/publishable key; never put a service-role or secret key in
+the app. For local development, copy `.streamlit/secrets.toml.example` to
+`.streamlit/secrets.toml` and fill in the values. The actual secrets file is Git-ignored.
+Supabase credentials are read from Streamlit secrets, not `.env`.
+
+When Supabase is configured, visitors can create an account or log in. Signed-in users'
+history, brief metadata, generated output, and reviews are stored in their account and
+restored when they log in again. Guests can still use the generator, previews, video
+builder, and exports; guest history is temporary to the current app session and is not
+saved to an account. Supabase account storage uses its free tier; its limits and availability
+are set by Supabase and may change.
 
 The `keep-awake` GitHub Action pings the app every 6 hours so visitors never see the
 Streamlit sleep screen.

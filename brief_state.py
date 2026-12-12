@@ -3,6 +3,14 @@ from __future__ import annotations
 
 from prompt import LOCALIZATION_CHOICES, TONES, Brief, get_copy_type
 
+BUYER_AWARENESS_DEFAULT = "Auto / Balanced"
+BUYER_AWARENESS_CHOICES = (
+    BUYER_AWARENESS_DEFAULT,
+    "Problem-Aware (Cold)",
+    "Solution-Aware (Warm)",
+    "Offer-Ready (Hot)",
+)
+
 
 def brief_to_state(brief: Brief) -> dict:
     """Form values (by widget key) that recreate a brief. Only valid choices are included."""
@@ -17,6 +25,10 @@ def brief_to_state(brief: Brief) -> dict:
         "natural_mode": bool(getattr(brief, "natural_mode", False)),
         "target_market": (target_market if target_market in LOCALIZATION_CHOICES
                           else LOCALIZATION_CHOICES[0]),
+        "buyer_awareness": (
+            brief.buyer_awareness if brief.buyer_awareness in BUYER_AWARENESS_CHOICES
+            else BUYER_AWARENESS_DEFAULT
+        ),
         "tones": [brief.tone] if brief.tone in TONES else [TONES[0]],
     }
     if brief.length in ct.lengths:
