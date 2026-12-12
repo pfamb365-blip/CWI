@@ -74,46 +74,54 @@ def submit_login(config: SupabaseConfig) -> None:
         st.session_state["login_password"] = ""
 
 
+def open_history() -> None:
+    st.session_state["history_requested"] = True
+
+
 def render_welcome() -> None:
     config, config_error = supabase_config()
     if st.session_state.get("auth_user") or st.session_state.get("workspace_mode") == "guest":
         st.switch_page(WORKSPACE_PAGE)
 
-    st.title("Content Writer AI", icon=":material/edit_note:")
-    st.caption("Create ready-to-use content from one product brief.")
     if st.session_state.get("auth_notice"):
         st.info(st.session_state.pop("auth_notice"))
 
-    with st.container(horizontal_alignment="center"):
-        _, auth_column, _ = st.columns([1, 1.1, 1])
-        with auth_column.container(border=True, key="auth-card"):
-            st.subheader("Welcome")
-            st.caption("Sign in to restore your saved work, or create a free account.")
+    with st.container(key="auth-page", horizontal_alignment="center"):
+        with st.container(key="auth-brand-mark"):
+            st.markdown(":material/edit_note:")
+        st.title("Content Writer AI")
+        st.caption("Save your briefs, restore up to 50 history items, and sync reviews.")
+        with st.container(border=True, key="auth-card"):
             if config:
-                signup_tab, login_tab = st.tabs(["Sign Up", "Log In"])
-                with signup_tab:
-                    with st.form("signup_form"):
-                        st.text_input("Email", key="signup_email")
-                        st.text_input(
-                            "Password", type="password", key="signup_password",
-                            help="Supabase Auth securely hashes and verifies your password.",
-                        )
-                        st.form_submit_button(
-                            "Create free account", key="signup_submit",
-                            on_click=submit_signup, args=(config,),
-                        )
-                    if st.session_state.get("signup_error"):
-                        st.error(st.session_state["signup_error"])
+                login_tab, signup_tab = st.tabs(["Log In", "Sign Up"], key="auth_tabs")
                 with login_tab:
                     with st.form("login_form"):
-                        st.text_input("Email", key="login_email")
-                        st.text_input("Password", type="password", key="login_password")
+                        st.text_input("Email address", key="login_email")
+                        st.text_input(
+                            "Password", type="password", key="login_password",
+                            help="Your password is securely checked by Supabase Auth.",
+                        )
                         st.form_submit_button(
-                            "Log In", key="login_submit",
+                            "Log In to Workspace", key="login_submit", type="primary",
                             on_click=submit_login, args=(config,),
+                            width="stretch",
                         )
                     if st.session_state.get("login_error"):
                         st.error(st.session_state["login_error"])
+                with signup_tab:
+                    with st.form("signup_form"):
+                        st.text_input("Email address", key="signup_email")
+                        st.text_input(
+                            "Create password", type="password", key="signup_password",
+                            help="Supabase Auth securely hashes and verifies your password.",
+                        )
+                        st.form_submit_button(
+                            "Create Free Account", key="signup_submit", type="primary",
+                            on_click=submit_signup, args=(config,),
+                            width="stretch",
+                        )
+                    if st.session_state.get("signup_error"):
+                        st.error(st.session_state["signup_error"])
             elif config_error:
                 st.error(f"Account sign-in is unavailable: {config_error}")
             else:
@@ -123,10 +131,14 @@ def render_welcome() -> None:
                 )
 
             st.divider()
+            st.caption("Or open the studio without an account.")
             if st.button("Continue as guest", key="guest_mode", width="stretch"):
                 st.session_state["workspace_mode"] = "guest"
                 st.switch_page(WORKSPACE_PAGE)
-            st.caption("Guest history is temporary to this app session and is not saved to an account.")
+        st.caption(
+            "Account work is saved to your private account. Guest history is temporary to "
+            "this app session."
+        )
 
 
 def render_workspace_access() -> SupabaseConfig | None:
@@ -136,25 +148,46 @@ def render_workspace_access() -> SupabaseConfig | None:
     if mode not in ("account", "guest"):
         st.switch_page(WELCOME_PAGE)
 
-    if user:
-        st.sidebar.caption(f"Signed in as {user.get('email') or user['user_id']}")
-        if st.sidebar.button("Log Out", key="logout"):
-            logout_error = ""
-            if config:
-                try:
-                    auth.sign_out(config, user)
-                except SupabaseError as error:
-                    logout_error = str(error)
-            clear_account_session()
-            if logout_error:
-                st.session_state["auth_notice"] = logout_error
-            st.switch_page(WELCOME_PAGE)
-    else:
-        st.sidebar.caption("Using Content Writer AI as a guest")
-        if st.sidebar.button("Sign in or create account", key="open_auth"):
-            st.session_state.pop("workspace_mode", None)
-            st.switch_page(WELCOME_PAGE)
+    logout_clicked = False
+    open_auth_clicked = False
+    with st.container(key="workspace-header"):
+        brand, account, history, action = st.columns([4, 2.5, 1.6, 1.1],
+                                                     vertical_alignment="center")
+        with brand:
+            st.markdown("### :material/edit_note: Content Writer AI")
+            st.caption("Brief-to-copy and vertical video studio")
+        with account:
+            if user:
+                st.markdown(f"**{user.get('email') or user['user_id']}**")
+                st.caption("History and reviews sync to your account")
+            else:
+                st.markdown("**Guest mode**")
+                st.caption("History is temporary to this session")
+        with history:
+            st.button("History", key="open_history", icon=":material/history:",
+                      help="Jump to your recent generated work.", on_click=open_history,
+                      width="stretch")
+        with action:
+            if user:
+                logout_clicked = st.button("Log Out", key="logout", width="stretch")
+            else:
+                open_auth_clicked = st.button("Sign In", key="open_auth", width="stretch")
+
+    if user and logout_clicked:
+        logout_error = ""
+        if config:
+            try:
+                auth.sign_out(config, user)
+            except SupabaseError as error:
+                logout_error = str(error)
+        clear_account_session()
+        if logout_error:
+            st.session_state["auth_notice"] = logout_error
+        st.switch_page(WELCOME_PAGE)
+    elif not user and open_auth_clicked:
+        st.session_state.pop("workspace_mode", None)
+        st.switch_page(WELCOME_PAGE)
 
     if config_error:
-        st.sidebar.error(f"Account sign-in is unavailable: {config_error}")
+        st.error(f"Account sign-in is unavailable: {config_error}")
     return config

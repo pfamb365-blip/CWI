@@ -76,7 +76,7 @@ def test_guest_mode_opens_the_workspace_and_explains_temporary_history():
 def test_guest_mode_explains_that_history_is_temporary():
     at = fresh()
     assert not at.exception
-    assert any("temporary to this app session" in item.value for item in at.info)
+    assert any("History is temporary to this session" in item.value for item in at.caption)
 
 
 def test_workspace_redirects_unauthorized_visitors_to_welcome():
@@ -114,7 +114,7 @@ def test_signup_logs_in_and_restores_account_data_without_retaining_password():
     assert at.session_state["auth_user"]["user_id"] == "user-123"
     assert at.session_state["history"][0]["text"] == "Restored"
     assert not at.session_state.get("signup_password")
-    assert any(button.key == "logout" for button in at.sidebar.button)
+    assert any(button.key == "logout" for button in at.button)
 
 
 def test_signup_with_email_confirmation_stays_on_welcome():

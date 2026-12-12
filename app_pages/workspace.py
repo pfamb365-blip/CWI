@@ -156,9 +156,6 @@ def WEBHOOK() -> str:
     return WEBHOOK_CONFIGURED if logging_on() else ""
 
 
-st.title("Content Writer AI", icon=":material/edit_note:")
-st.caption("Share your brief once. Gemini combines it with the writing rules and constraints to create "
-           "ready-to-use copy in one request.")
 SUPABASE = render_workspace_access()
 load_account_data(SUPABASE)
 if st.session_state.get("account_data_error"):
@@ -166,11 +163,6 @@ if st.session_state.get("account_data_error"):
     if st.button("Retry loading saved account data", key="retry_account_data"):
         st.session_state.pop("history_loaded_for", None)
         st.rerun()
-if st.session_state.get("auth_user"):
-    st.info("Your history and reviews are saved to your account and restored when you log in.")
-else:
-    st.info("Guest mode: generated history is temporary to this app session and is not saved to an account.")
-
 CREATIVITY = 0.8
 
 
@@ -703,9 +695,10 @@ with workspace_right:
 
 # ---------- Recent work ----------
 history = st.session_state.get("history", [])
+history_requested = st.session_state.pop("history_requested", False)
 if history:
     history_title = "Saved account history" if st.session_state.get("auth_user") else "History of this visit"
-    with st.expander(f"{history_title} ({len(history)})"):
+    with st.expander(f"{history_title} ({len(history)})", expanded=history_requested):
         for position in range(len(history) - 1, max(len(history) - 21, -1), -1):
             entry = history[position]
             hb = entry["brief"]
@@ -735,6 +728,8 @@ if history:
                 st.success(upload_result[1])
             else:
                 st.error(upload_result[1])
+elif history_requested:
+    st.info("No history yet. Your generated results will appear here.")
 
 if st.session_state.get("history_persistence_error"):
     st.error(f"Your result is available for this session, but was not saved to your account: "
