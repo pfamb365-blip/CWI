@@ -59,12 +59,13 @@ the app. For local development, copy `.streamlit/secrets.toml.example` to
 `.streamlit/secrets.toml` and fill in the values. The actual secrets file is Git-ignored.
 Supabase credentials are read from Streamlit secrets, not `.env`.
 
-When Supabase is configured, visitors can create an account or log in. Signed-in users'
-history, brief metadata, generated output, and reviews are stored in their account and
-restored when they log in again. Guests can still use the generator, previews, video
-builder, and exports; guest history is temporary to the current app session and is not
-saved to an account. Supabase account storage uses its free tier; its limits and availability
-are set by Supabase and may change.
+Visitors first land on a separate sign-in/sign-up screen. Signing in or creating an account
+opens the workspace; visitors can also choose **Continue as guest** to open it without an
+account. When Supabase is configured, signed-in users' history, brief metadata, generated
+output, and reviews are stored in their account and restored when they log in again. Guests
+can still use the generator, previews, video builder, and exports; guest history is temporary
+to the current app session and is not saved to an account. Supabase account storage uses its
+free tier; its limits and availability are set by Supabase and may change.
 
 The `keep-awake` GitHub Action pings the app every 6 hours so visitors never see the
 Streamlit sleep screen.

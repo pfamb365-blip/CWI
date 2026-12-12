@@ -36,6 +36,12 @@ PAGE = PageContext(
 
 
 def fresh():
+    at = AppTest.from_file(APP)
+    at.session_state["workspace_mode"] = "guest"
+    return at.run(timeout=30)
+
+
+def landing():
     return AppTest.from_file(APP).run(timeout=30)
 
 
@@ -46,9 +52,19 @@ def fill(at):
     return at
 
 
-def test_the_page_loads_with_the_outcome_picker():
-    at = fresh()
+def test_users_land_on_the_sign_in_and_sign_up_page():
+    at = landing()
     assert not at.exception
+    assert {tab.label for tab in at.tabs} >= {"Sign Up", "Log In"}
+    assert any(button.key == "guest_mode" for button in at.button)
+    assert not any(button.key == "submit" for button in at.button)
+
+
+def test_guest_mode_opens_the_workspace_and_explains_temporary_history():
+    at = landing()
+    at.button(key="guest_mode").click().run(timeout=30)
+    assert not at.exception
+    assert at.session_state["workspace_mode"] == "guest"
     assert any(r.key == "copy_type_label" for r in at.radio)
     assert {s.value for s in at.subheader} >= {
         "Step 1: Choose a format",
@@ -61,6 +77,14 @@ def test_guest_mode_explains_that_history_is_temporary():
     at = fresh()
     assert not at.exception
     assert any("temporary to this app session" in item.value for item in at.info)
+
+
+def test_workspace_redirects_unauthorized_visitors_to_welcome():
+    at = landing()
+    at.switch_page("app_pages/workspace.py").run(timeout=30)
+    assert not at.exception
+    assert any(button.key == "guest_mode" for button in at.button)
+    assert not any(button.key == "submit" for button in at.button)
 
 
 def test_signup_logs_in_and_restores_account_data_without_retaining_password():
@@ -80,7 +104,7 @@ def test_signup_logs_in_and_restores_account_data_without_retaining_password():
         ), "text": "Restored", "note": "",
     }]), \
             patch("persistence.load_reviews", return_value=[]):
-        at = fresh()
+        at = landing()
         at.text_input(key="signup_email").set_value("writer@example.com")
         at.text_input(key="signup_password").set_value("very-secret-password")
         at.button(key="signup_submit").click().run(timeout=30)
@@ -91,6 +115,50 @@ def test_signup_logs_in_and_restores_account_data_without_retaining_password():
     assert at.session_state["history"][0]["text"] == "Restored"
     assert not at.session_state.get("signup_password")
     assert any(button.key == "logout" for button in at.sidebar.button)
+
+
+def test_signup_with_email_confirmation_stays_on_welcome():
+    config = SupabaseConfig("https://project.supabase.co", "anon-key")
+    with patch("auth.config_from_secrets", return_value=config), \
+            patch("auth.sign_up", return_value=None):
+        at = landing()
+        at.text_input(key="signup_email").set_value("writer@example.com")
+        at.text_input(key="signup_password").set_value("very-secret-password")
+        at.button(key="signup_submit").click().run(timeout=30)
+
+    assert not at.exception
+    assert any("Check your email to confirm" in item.value for item in at.info)
+    assert not any(button.key == "submit" for button in at.button)
+
+
+def test_login_opens_the_workspace_and_logout_returns_to_welcome():
+    user = {
+        "user_id": "user-123",
+        "email": "writer@example.com",
+        "access_token": "access-token",
+        "refresh_token": "refresh-token",
+        "expires_at": 9999999999,
+    }
+    with patch("auth.config_from_secrets",
+               return_value=SupabaseConfig("https://project.supabase.co", "anon-key")), \
+            patch("auth.sign_in", return_value=user) as signin, \
+            patch("persistence.load_history", return_value=[]), \
+            patch("persistence.load_reviews", return_value=[]), \
+            patch("auth.sign_out"):
+        at = landing()
+        at.text_input(key="login_email").set_value("writer@example.com")
+        at.text_input(key="login_password").set_value("very-secret-password")
+        at.button(key="login_submit").click().run(timeout=30)
+
+        assert not at.exception
+        assert signin.called
+        assert at.session_state["workspace_mode"] == "account"
+        assert any(button.key == "submit" for button in at.button)
+        at.button(key="logout").click().run(timeout=30)
+
+    assert not at.exception
+    assert any(button.key == "guest_mode" for button in at.button)
+    assert not any(button.key == "submit" for button in at.button)
 
 
 def test_signed_in_user_can_save_a_review_for_a_generated_result():

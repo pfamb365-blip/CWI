@@ -25,7 +25,9 @@ def real_looking_dotenv():
 def test_a_developers_dotenv_is_ignored_by_the_tests(real_looking_dotenv):
     assert os.environ["DISCORD_WEBHOOK_URL"] == "" and os.environ["GEMINI_API_KEY"] == ""
     with patch("llm.generate", return_value="Why wait? Cold all day. Tap the link."):
-        at = AppTest.from_file(APP).run(timeout=30)
+        at = AppTest.from_file(APP)
+        at.session_state["workspace_mode"] = "guest"
+        at.run(timeout=30)
         at.text_input(key="product").set_value("Steel bottle")
         at.text_input(key="audience").set_value("Students")
         at.text_area(key="qualities").set_value("Keeps cold")
@@ -62,6 +64,10 @@ def test_a_saved_reviews_file_changes_the_page_only_when_it_is_the_configured_on
     reviews = tmp_path / "mine.csv"
     reviews.write_text("time,product\n2026-12-05,Bottle\n", encoding="utf-8")
     monkeypatch.setenv("FEEDBACK_FILE", str(reviews))
-    assert len(AppTest.from_file(APP).run(timeout=30).get("download_button")) == 1
+    at = AppTest.from_file(APP)
+    at.session_state["workspace_mode"] = "guest"
+    assert len(at.run(timeout=30).get("download_button")) == 1
     monkeypatch.setenv("FEEDBACK_FILE", str(tmp_path / "does-not-exist.csv"))
-    assert len(AppTest.from_file(APP).run(timeout=30).get("download_button")) == 0
+    at = AppTest.from_file(APP)
+    at.session_state["workspace_mode"] = "guest"
+    assert len(at.run(timeout=30).get("download_button")) == 0
